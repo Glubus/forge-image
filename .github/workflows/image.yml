@@ -3,6 +3,7 @@ name: image
 on:
   push:
     branches: [main]
+    paths-ignore: [README.md, LICENSE, .github/dependabot.yml]
   pull_request:
   # Weekly rebuild: picks up base image and OS package security fixes.
   schedule:
@@ -35,7 +36,7 @@ jobs:
           ghcr.io/hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
           hadolint --config .hadolint.yaml Dockerfile
       - name: ShellCheck
-        run: shellcheck test/smoke.sh
+        run: shellcheck test/smoke.sh scripts/update-forge.sh
       - uses: ./.github/actions/setup-trivy
       - name: Trivy misconfiguration scan
         run: trivy config --exit-code 1 --severity HIGH,CRITICAL .
@@ -64,38 +65,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # Package layers are always rebuilt so OS security fixes land; the
-      # toolchain and Forge layers come from the cache.
-      - name: Build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          target: ${{ matrix.variant }}
-          platforms: linux/${{ matrix.arch }}
-          labels: org.opencontainers.image.revision=${{ github.sha }}
-          no-cache-filters: trixie,wolfi
-          cache-from: |
-            type=gha,scope=${{ matrix.arch }}-trixie
-            type=gha,scope=${{ matrix.arch }}-wolfi
-          cache-to: type=gha,scope=${{ matrix.arch }}-${{ matrix.variant }},mode=max
-          load: true
-          tags: forge:test
-      - name: Smoke test (default user)
-        run: docker run --rm -v "$PWD/test:/test:ro" forge:test sh /test/smoke.sh
-      - name: Smoke test (root)
-        run: docker run --rm --user 0 -v "$PWD/test:/test:ro" forge:test sh /test/smoke.sh
-      - uses: ./.github/actions/setup-trivy
-      - name: Trivy scan (report)
-        run: trivy image --scanners vuln,secret --format sarif --output trivy.sarif forge:test
-      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
-        if: ${{ !cancelled() && hashFiles('trivy.sarif') != '' }}
-        with:
-          sarif_file: trivy.sarif
-          category: trivy-${{ matrix.variant }}-${{ matrix.arch }}
-      # Packages are upgraded at build time, so any vulnerability with a fix
-      # available means the image is stale: block it, whatever its severity.
-      - name: Trivy scan (gate)
-        run: trivy image --scanners vuln,secret --ignore-unfixed --exit-code 1 forge:test
-
       - name: Log in to Docker Hub
         if: env.PUBLISH == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -109,25 +78,78 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Same builder and no cache filter: the layers pushed are the ones tested.
-      - name: Push by digest
-        id: push
-        if: env.PUBLISH == 'true'
+      # Package layers are always rebuilt so OS security fixes land; the
+      # toolchain and Forge layers come from the cache. On main the image is
+      # pushed untagged, by digest: the tests below run on that digest, and
+      # only the publish job tags it.
+      - name: Build
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           target: ${{ matrix.variant }}
           platforms: linux/${{ matrix.arch }}
           labels: org.opencontainers.image.revision=${{ github.sha }}
+          no-cache-filters: trixie,wolfi
           cache-from: |
             type=gha,scope=${{ matrix.arch }}-trixie
             type=gha,scope=${{ matrix.arch }}-wolfi
-          provenance: mode=max
-          sbom: true
-          outputs: type=image,"name=${{ env.DOCKERHUB_IMAGE }},${{ env.GHCR_IMAGE }}",push-by-digest=true,name-canonical=true,push=true
+          cache-to: type=gha,scope=${{ matrix.arch }}-${{ matrix.variant }},mode=max
+          provenance: ${{ env.PUBLISH == 'true' && 'mode=max' || 'false' }}
+          sbom: ${{ env.PUBLISH == 'true' }}
+          outputs: >-
+            ${{ env.PUBLISH == 'true'
+              && format('type=image,"name={0},{1}",push-by-digest=true,name-canonical=true,push=true', env.DOCKERHUB_IMAGE, env.GHCR_IMAGE)
+              || 'type=docker,name=forge:test' }}
+      - name: Select the image under test
+        id: image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          if [ "$PUBLISH" = true ]; then
+            ref="$GHCR_IMAGE@$DIGEST"
+            docker pull -q "$ref"
+          else
+            ref=forge:test
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - name: Smoke test (default user)
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: docker run --rm -v "$PWD/test:/test:ro" "$IMAGE" sh /test/smoke.sh
+      - name: Smoke test (root)
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: docker run --rm --user 0 -v "$PWD/test:/test:ro" "$IMAGE" sh /test/smoke.sh
+      - name: Smoke test (arbitrary user)
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: docker run --rm --user 4242:4242 -e HOME=/tmp -v "$PWD/test:/test:ro" "$IMAGE" sh /test/smoke.sh
+      - uses: ./.github/actions/setup-trivy
+      # Everything, Forge's Rust dependencies included, goes to code scanning.
+      - name: Trivy scan (report)
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: trivy image --scanners vuln,secret --format sarif --output trivy.sarif "$IMAGE"
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        if: ${{ !cancelled() && hashFiles('trivy.sarif') != '' }}
+        with:
+          sarif_file: trivy.sarif
+          category: trivy-${{ matrix.variant }}-${{ matrix.arch }}
+      # OS packages are upgraded at build time, so one with a fix available
+      # means the image is stale: block it, whatever its severity. Forge's Rust
+      # dependencies only change with a Forge release, so they are reported,
+      # not gated: an advisory there must not hold back OS security fixes.
+      - name: Trivy scan (gate)
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: >-
+          trivy image --scanners vuln,secret --pkg-types os --ignore-unfixed
+          --ignorefile .trivyignore.yaml --exit-code 1 "$IMAGE"
+
       - name: Export digest
         if: env.PUBLISH == 'true'
         env:
-          DIGEST: ${{ steps.push.outputs.digest }}
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           mkdir -p "$RUNNER_TEMP/digests"
           touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
@@ -185,7 +207,7 @@ jobs:
           flavor: latest=false
           tags: |
             type=raw,value=${{ steps.version.outputs.full }}-${{ matrix.variant }}
-            type=raw,value=${{ steps.version.outputs.full }}-${{ matrix.variant }}-{{date 'YYYYMMDD'}}
+            type=raw,value=${{ steps.version.outputs.full }}-${{ matrix.variant }}-{{date 'YYYYMMDD'}}-{{sha}}
             type=raw,value=${{ steps.version.outputs.minor }}-${{ matrix.variant }}
             type=raw,value=${{ matrix.variant }}
             type=raw,value=${{ steps.version.outputs.full }},enable=${{ matrix.variant == 'wolfi' }}
@@ -201,8 +223,15 @@ jobs:
         run: |
           set -euo pipefail
           for image in "$DOCKERHUB_IMAGE" "$GHCR_IMAGE"; do
-            mapfile -t tags < <(jq -r --arg image "$image" \
-              '.tags[] | select(startswith($image + ":")) | "--tag=" + .' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+            tags=()
+            while read -r ref; do
+              # A snapshot tag (…-YYYYMMDD-<sha>) is never moved once published.
+              if [[ $ref =~ -[0-9]{8}-[0-9a-f]{7}$ ]] && docker buildx imagetools inspect "$ref" > /dev/null 2>&1; then
+                echo "$ref already published, left as is"
+                continue
+              fi
+              tags+=("--tag=$ref")
+            done < <(jq -r --arg image "$image" '.tags[] | select(startswith($image + ":"))' <<< "$DOCKER_METADATA_OUTPUT_JSON")
             sources=()
             for platform_digest in *; do sources+=("$image@sha256:$platform_digest"); done
             docker buildx imagetools create "${tags[@]}" "${sources[@]}"
