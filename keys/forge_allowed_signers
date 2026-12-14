@@ -1,0 +1,2 @@
+# Forge's release signing key, from keys/allowed_signers at 0xtlt/forge v0.2.0.
+releases@forge.prismsdk.dev namespaces="file" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPxKcLxTyESB03w5BRvfMhwcy0bmDVygSPo6IH/Ulu2f

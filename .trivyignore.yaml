@@ -1,0 +1,8 @@
+# Vulnerabilities the CI gate lets through. Each entry needs a statement and
+# an expired_at date, for example a fix Trivy knows of that the distribution
+# has not shipped yet:
+#
+#   - id: CVE-2026-12345
+#     statement: fixed in 1.2.3-r1, not yet in the Wolfi repository
+#     expired_at: 2027-01-31
+vulnerabilities: []

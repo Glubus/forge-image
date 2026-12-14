@@ -2,7 +2,7 @@
 
 Container images for [Forge](https://github.com/0xtlt/forge), the Rust compiler backend and build cache, built from source.
 
-Each image holds `forge`, its codegen plugin for Rust 1.100.1, the Rust toolchain (`rustc`, `cargo`, `clippy`, `rustfmt`, the static musl target for the image's architecture) and a C linker. Images are published for `linux/amd64` and `linux/arm64` on Docker Hub (`glubus0/forge`) and GHCR (`ghcr.io/glubus/forge`).
+Each image holds `forge`, its codegen plugin for the stable Rust the Forge release ships a plugin for (`RUST_VERSION` in the [`Dockerfile`](Dockerfile)), the Rust toolchain (`rustc`, `cargo`, `clippy`, `rustfmt`, the static musl target for the image's architecture) and a C linker. Images are published for `linux/amd64` and `linux/arm64` on Docker Hub (`glubus0/forge`) and GHCR (`ghcr.io/glubus/forge`).
 
 ## Tags
 
@@ -10,7 +10,7 @@ Each image holds `forge`, its codegen plugin for Rust 1.100.1, the Rust toolchai
 |---|---|
 | `0.2.0-wolfi`, `0.2-wolfi`, `wolfi`, `0.2.0`, `0.2`, `latest` | [Wolfi](https://github.com/wolfi-dev): no known CVEs at build time |
 | `0.2.0-trixie`, `0.2-trixie`, `trixie` | Debian 13 slim, for builds that need Debian packages |
-| `0.2.0-<variant>-YYYYMMDD` | Immutable snapshot of one weekly rebuild |
+| `0.2.0-<variant>-YYYYMMDD-<commit>` | Snapshot of one build, never overwritten |
 
 The Debian image carries Debian's unfixed CVEs (about 1,350 on 2026-12-14, nearly all in kernel headers and binutils, none with a fix available); prefer Wolfi unless you need `apt`.
 
@@ -59,9 +59,10 @@ docker buildx imagetools inspect glubus0/forge:latest --format '{{json .SBOM}}'
 ## How it is built
 
 - Forge is fetched at a pinned commit, and the build stops unless the release tag still points at it. `rustup-init` is checked against its SHA-256 and base images are pinned by digest.
-- Each image is smoke-tested before it is pushed ([`test/smoke.sh`](test/smoke.sh)): `forge doctor`, then a crate with a dependency is built, tested and run, for glibc and static musl, as `forge` and as root, with the LLVM fallback turned off.
-- OS packages are upgraded at build time and Forge is built with `cargo auditable`, so Trivy also checks its Rust dependencies. Hadolint, ShellCheck and Trivy (misconfigurations, vulnerabilities, secrets) run on every change; any vulnerability with a fix available, whatever its severity, blocks publishing. Results go to GitHub code scanning.
+- Each image is pushed untagged, then the exact digest is pulled back and tested before it gets a tag ([`test/smoke.sh`](test/smoke.sh)): `forge doctor`, then a crate with a dependency is built, tested and run, for glibc and static musl, as `forge`, as root and as an arbitrary user, with the LLVM fallback turned off.
+- OS packages are upgraded at build time, and an OS package vulnerability with a fix available, whatever its severity, blocks publishing. Forge is built with `cargo auditable`, so Trivy also reports its Rust dependencies; those are not gated, since only a Forge release can change them. Exceptions go in [`.trivyignore.yaml`](.trivyignore.yaml), each with an expiry date. Hadolint, ShellCheck and Trivy (misconfigurations, vulnerabilities, secrets) run on every change, and results go to GitHub code scanning.
 - Images are rebuilt every week to pick up base image and package fixes. Dependabot keeps base image digests and actions up to date.
+- A daily workflow opens a pull request when Forge publishes a release. [`scripts/update-forge.sh`](scripts/update-forge.sh) takes the release's commit and Rust version from its `manifest.json`, after checking its signature against the key pinned in [`keys/forge_allowed_signers`](keys/forge_allowed_signers).
 
 Build locally:
 
@@ -70,11 +71,11 @@ docker build --target wolfi -t forge:wolfi .
 docker run --rm -v "$PWD/test:/test:ro" forge:wolfi sh /test/smoke.sh
 ```
 
-To move to a new Forge release, update `FORGE_VERSION`, `FORGE_COMMIT` and, if the release ships a plugin for a newer Rust, `RUST_VERSION` in the [`Dockerfile`](Dockerfile).
+To move to a given Forge release by hand: `scripts/update-forge.sh v0.2.0`.
 
 ## Publishing setup
 
-The workflow needs the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a Docker Hub access token with read and write access). GHCR uses the workflow's `GITHUB_TOKEN`.
+The workflow needs the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a Docker Hub access token with read and write access). GHCR uses the workflow's `GITHUB_TOKEN`. For the release pull requests, allow GitHub Actions to create pull requests (Settings → Actions → General → Workflow permissions).
 
 ## License
 

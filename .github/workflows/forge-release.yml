@@ -1,0 +1,50 @@
+name: forge-release
+
+# Opens a pull request when Forge publishes a new release.
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  bump:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(scripts/update-forge.sh)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Open a pull request
+        if: steps.update.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.update.outputs.tag }}
+        run: |
+          set -euo pipefail
+          branch="forge-$TAG"
+          remote="https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          if git ls-remote --exit-code --heads "$remote" "$branch" > /dev/null; then
+            echo "$branch already exists"
+            exit 0
+          fi
+          git switch -c "$branch"
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -qam "Bump Forge to $TAG"
+          git push -q "$remote" "$branch"
+          gh pr create --base main --head "$branch" --title "Bump Forge to $TAG" \
+            --body "Forge [$TAG](https://github.com/0xtlt/forge/releases/tag/$TAG), from its signed manifest.json."
+          # A pull request opened with GITHUB_TOKEN triggers no workflow:
+          # run the image checks on the branch so the pull request gets them.
+          gh workflow run image.yml --ref "$branch"
