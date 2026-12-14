@@ -1,0 +1,22 @@
+name: Set up Trivy
+description: Installs a pinned Trivy release, checked against its published SHA-256.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        TRIVY_VERSION: 0.77.0
+      run: |
+        set -euo pipefail
+        case "$RUNNER_ARCH" in
+          X64) asset=Linux-64bit sum=c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 ;;
+          ARM64) asset=Linux-ARM64 sum=fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595 ;;
+          *) echo "::error::no Trivy build pinned for $RUNNER_ARCH"; exit 1 ;;
+        esac
+        archive="$RUNNER_TEMP/trivy.tar.gz"
+        curl -fsSL -o "$archive" \
+          "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_${asset}.tar.gz"
+        echo "$sum  $archive" | sha256sum -c -
+        tar -xzf "$archive" -C "$RUNNER_TEMP" trivy
+        sudo install -m 755 "$RUNNER_TEMP/trivy" /usr/local/bin/trivy
+        trivy --version

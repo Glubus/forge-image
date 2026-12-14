@@ -1,0 +1,5 @@
+# Base images are pinned by digest and their packages are refreshed on every
+# build to pick up security fixes, so package versions are not pinned.
+ignored:
+  - DL3008
+  - DL3018

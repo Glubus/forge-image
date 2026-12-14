@@ -1,0 +1,2 @@
+# The Dockerfile fetches everything it needs; send an empty context.
+*
