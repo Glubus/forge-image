@@ -86,7 +86,7 @@ jobs:
       - uses: ./.github/actions/setup-trivy
       - name: Trivy scan (report)
         run: trivy image --scanners vuln,secret --format sarif --output trivy.sarif forge:test
-      - uses: github/codeql-action/upload-sarif@ffc7fcb0bf2af26a8781c331b5da2f3c9cbe7a2e # v4.39.6
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         if: ${{ !cancelled() && hashFiles('trivy.sarif') != '' }}
         with:
           sarif_file: trivy.sarif
