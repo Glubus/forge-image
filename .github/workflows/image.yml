@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  DOCKERHUB_IMAGE: glubus/forge
+  DOCKERHUB_IMAGE: glubus0/forge
   GHCR_IMAGE: ghcr.io/glubus/forge
   PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
 

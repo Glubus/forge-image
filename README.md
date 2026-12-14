@@ -2,7 +2,7 @@
 
 Container images for [Forge](https://github.com/0xtlt/forge), the Rust compiler backend and build cache, built from source.
 
-Each image holds `forge`, its codegen plugin for Rust 1.100.1, the Rust toolchain (`rustc`, `cargo`, `clippy`, `rustfmt`, the static musl target for the image's architecture) and a C linker. Images are published for `linux/amd64` and `linux/arm64` on Docker Hub (`glubus/forge`) and GHCR (`ghcr.io/glubus/forge`).
+Each image holds `forge`, its codegen plugin for Rust 1.100.1, the Rust toolchain (`rustc`, `cargo`, `clippy`, `rustfmt`, the static musl target for the image's architecture) and a C linker. Images are published for `linux/amd64` and `linux/arm64` on Docker Hub (`glubus0/forge`) and GHCR (`ghcr.io/glubus/forge`).
 
 ## Tags
 
@@ -19,13 +19,13 @@ There is no Alpine image: the Forge plugin only loads in a glibc `rustc` (`NATIV
 ## Usage
 
 ```sh
-docker run --rm -v "$PWD:/work" -u "$(id -u):$(id -g)" -e HOME=/tmp glubus/forge forge build --release
+docker run --rm -v "$PWD:/work" -u "$(id -u):$(id -g)" -e HOME=/tmp glubus0/forge forge build --release
 ```
 
 As a build stage, shipping a static binary:
 
 ```dockerfile
-FROM glubus/forge:0.2.0 AS build
+FROM glubus0/forge:0.2.0 AS build
 COPY --chown=1000:1000 . .
 RUN forge build --release --locked --target x86_64-unknown-linux-musl
 
@@ -50,10 +50,10 @@ USER 1000:1000
 Images are signed with [cosign](https://github.com/sigstore/cosign) (keyless, from this repository's workflow on `main`) and carry an SBOM and SLSA provenance attestation.
 
 ```sh
-cosign verify glubus/forge:latest \
+cosign verify glubus0/forge:latest \
   --certificate-identity https://github.com/Glubus/forge-image/.github/workflows/image.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-docker buildx imagetools inspect glubus/forge:latest --format '{{json .SBOM}}'
+docker buildx imagetools inspect glubus0/forge:latest --format '{{json .SBOM}}'
 ```
 
 ## How it is built
