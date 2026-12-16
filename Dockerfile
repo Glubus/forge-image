@@ -3,8 +3,8 @@
 # Forge release and the Rust toolchain its plugin is built against. A plugin
 # matches one exact rustc build: bump RUST_VERSION only to a version the Forge
 # release ships a backend for.
-ARG FORGE_VERSION=v0.2.0
-ARG FORGE_COMMIT=3d67651fed3d7c99d6664f549d66b2c7a3504063
+ARG FORGE_VERSION=v0.2.1
+ARG FORGE_COMMIT=349bab09df746bb4e036789a39e9a7d60cc1ce93
 ARG RUST_VERSION=1.100.1
 ARG TARGETARCH
 
