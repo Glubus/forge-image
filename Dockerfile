@@ -112,7 +112,10 @@ LABEL org.opencontainers.image.title="forge" \
       org.opencontainers.image.source="https://github.com/Glubus/forge-image"
 ENV RUSTUP_HOME=/usr/local/rustup \
     PATH=/opt/forge/bin:/usr/local/cargo/bin:$PATH
-RUN apk upgrade --no-cache \
+# The base image pins its packages to exact versions in /etc/apk/world, which
+# turns `apk upgrade` into a no-op: drop the pins first.
+RUN sed -i 's/[<>=~].*//' /etc/apk/world \
+ && apk upgrade --no-cache \
  && apk add --no-cache gcc glibc-dev \
  && adduser -D -u 1000 -s /bin/sh forge \
  && install -d -o forge -g forge /work
