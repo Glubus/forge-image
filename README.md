@@ -8,9 +8,9 @@ Each image holds `forge`, its codegen plugin for the stable Rust the Forge relea
 
 | Tag | Base |
 |---|---|
-| `0.2.2-wolfi`, `0.2-wolfi`, `wolfi`, `0.2.2`, `0.2`, `latest` | [Wolfi](https://github.com/wolfi-dev): no known CVEs at build time |
-| `0.2.2-trixie`, `0.2-trixie`, `trixie` | Debian 13 slim, for builds that need Debian packages |
-| `0.2.2-<variant>-YYYYMMDD-<commit>` | Snapshot of one build, never overwritten |
+| `0.2.3-wolfi`, `0.2-wolfi`, `wolfi`, `0.2.3`, `0.2`, `latest` | [Wolfi](https://github.com/wolfi-dev): no known CVEs at build time |
+| `0.2.3-trixie`, `0.2-trixie`, `trixie` | Debian 13 slim, for builds that need Debian packages |
+| `0.2.3-<variant>-YYYYMMDD-<commit>` | Snapshot of one build, never overwritten |
 
 The Debian image carries Debian's unfixed CVEs (about 1,350 on 2026-12-14, nearly all in kernel headers and binutils, none with a fix available); prefer Wolfi unless you need `apt`.
 
@@ -25,7 +25,7 @@ docker run --rm -v "$PWD:/work" -u "$(id -u):$(id -g)" -e HOME=/tmp glubus0/forg
 As a build stage, shipping a static binary:
 
 ```dockerfile
-FROM glubus0/forge:0.2.2 AS build
+FROM glubus0/forge:0.2.3 AS build
 COPY --chown=1000:1000 . .
 RUN forge build --release --locked --target x86_64-unknown-linux-musl
 
@@ -71,7 +71,7 @@ docker build --target wolfi -t forge:wolfi .
 docker run --rm -v "$PWD/test:/test:ro" forge:wolfi sh /test/smoke.sh
 ```
 
-To move to a given Forge release by hand: `scripts/update-forge.sh v0.2.2`.
+To move to a given Forge release by hand: `scripts/update-forge.sh v0.2.3`.
 
 ## Publishing setup
 
