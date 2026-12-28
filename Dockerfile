@@ -19,7 +19,7 @@ ADD --checksum=sha256:9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6
 
 FROM rustup-${TARGETARCH} AS rustup
 
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS debian
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS debian
 
 # Toolchain under /usr/local, owned by root. Built once and copied into every
 # variant, so a base image refresh does not rebuild Forge.
