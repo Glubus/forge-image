@@ -102,7 +102,7 @@ COPY --from=forge-install /opt/forge /opt/forge
 USER 1000:1000
 WORKDIR /work
 
-FROM cgr.dev/chainguard/wolfi-base@sha256:bfabb3bc945076de490603cd5bd0592c5cc1ae32b5f98450816754a08bd0ab3b AS wolfi
+FROM cgr.dev/chainguard/wolfi-base@sha256:0832f44406b8c9adac5783a829e2cae1daa7a7f32f56e61135f13151995385fc AS wolfi
 ARG FORGE_VERSION
 ARG RUST_VERSION
 LABEL org.opencontainers.image.title="forge" \
